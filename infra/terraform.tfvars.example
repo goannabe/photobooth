@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars (gitignored) and fill in real values.
+neon_api_key           = ""
+neon_org_id            = ""
+cloudflare_api_token   = ""
+cloudflare_account_id  = ""
+vercel_api_token       = ""
+vercel_team_id         = null
+render_api_key         = ""
+render_owner_id        = ""
+github_repo_url        = "https://github.com/<you>/photobooth"
+jwt_secret             = ""

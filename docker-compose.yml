@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: photobooth
+    ports:
+      - "5433:5432"
+    volumes:
+      - photobooth-pg-data:/var/lib/postgresql/data
+
+volumes:
+  photobooth-pg-data:

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+.env.local
+*.tfstate
+*.tfstate.backup
+.terraform/
+terraform.tfvars
