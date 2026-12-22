@@ -1,8 +1,19 @@
 node_modules/
 dist/
+dist-ssr/
+*.local
 .env
 .env.local
-*.tfstate
-*.tfstate.backup
-.terraform/
-terraform.tfvars
+*.log
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea
+e2e-shots/
+
+# notes and briefs stay local: the README is the only markdown in the repo
+*.md
+!README.md
+
+# per-machine Claude Code settings
+.claude/settings.local.json

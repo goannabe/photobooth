@@ -1,0 +1,28 @@
+/* Design tokens — brief §6.2. Colour is rationed: one accent at a time
+   (the green/red machine button, or a pink frame). Everything else is ink,
+   navy, slate and off-white; the photos supply the saturation. */
+:root {
+  --paper: #f6f7f5; /* flat off-white page. no texture, no gradient */
+  --ink: #161616; /* line work and text */
+  --navy: #1e2a44; /* real buttons: outline + text */
+  --navy-deep: #141f36; /* hover fill; text inverts to white */
+  --slate: #5b6577; /* secondary text, hairlines */
+  --go-green: #22c55e; /* machine button: ready/go */
+  --stop-red: #ef4444; /* machine button during the shoot */
+  --soft-pink: #f9a8c9; /* frame accent, sparingly */
+  --photo-paper: #fffdf6; /* strip backing */
+  --white: #ffffff;
+
+  --sketch-border: 2.5px solid var(--ink);
+  --sketch-radius: 255px 15px 225px 15px / 15px 225px 15px 255px;
+  --sketch-shadow: 3px 4px 0 rgba(22, 22, 22, 0.9); /* hard, no blur: machine button only */
+
+  --font-hand: 'Patrick Hand', 'Comic Sans MS', cursive; /* in-scene labels + hints */
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; /* real buttons, footer */
+  --font-type: 'Special Elite', 'Courier New', monospace; /* strip caption, room code */
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --gutter: clamp(14px, 4vw, 28px);
+}
