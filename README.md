@@ -16,8 +16,11 @@ never uploaded or stored anywhere.
    For one person, pick **go solo**.
 3. Choose your settings: 4 or 6 photos, taking turns or posing together,
    colour or black and white, a frame, and whether to print text.
-4. Press the green button. A countdown runs before each photo.
-5. When the strip prints, both of you can download it as a PNG.
+4. Dress up if you like: tap an item on the rail, or drag it onto your window.
+   Big cartoon eyes go with a cat, hearts or a crown. Try raising your
+   eyebrows or smiling. Your partner sees it live and it's in the photos.
+5. Press the green button. A countdown runs before each photo.
+6. When the strip prints, both of you can download it as a PNG.
 
 Allow camera access when the browser asks. Without a camera you can still
 take part with a drawn stand-in or an uploaded photo.
@@ -40,6 +43,17 @@ Browsers only allow the camera on `https://` or `localhost`. To test from a
 phone or another computer on your network, run `npm run dev:https` and open
 the `https://` address it prints. Accept the self-signed certificate warning.
 
+## How dress-up works
+
+Your face is found by [MediaPipe](https://ai.google.dev/edge/mediapipe) running
+in your own browser. The tracker and its model are served with the site and are
+only downloaded the first time someone dresses up. It needs a live camera, and
+follows one face per camera.
+
+`@mediapipe/tasks-vision` is pinned to 0.10.35 on purpose: 1.5.0, the version
+current when this was built, sends usage metrics to Google. Check that before
+upgrading.
+
 ## Other commands
 
 | Command | What it does |
@@ -47,6 +61,7 @@ the `https://` address it prints. Accept the self-signed certificate warning.
 | `npm run build` | Type-checks and builds the static site into `dist/` |
 | `npm run lint` | Runs oxlint |
 | `npm run e2e` | Runs the whole flow with two headless Chrome peers (needs `npm run dev` running and an internet connection) |
+| `npm run e2e:dressup` | Tests dress-up with a drawn, moving face as the camera (same needs as above) |
 
 ## Deploying
 

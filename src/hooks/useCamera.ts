@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { captureStill as cropStill, loadFileAsImage } from '../booth/capture'
 import { createDrawnStream, drawCameraOff, type DrawnStream } from '../booth/drawnStream'
+import type { DressedStream } from '../booth/face/dressedStream'
+import { isBare, type Look, NO_LOOK } from '../booth/face/looks'
 
 export type CameraStatus = 'off' | 'asking' | 'live' | 'blocked' | 'unavailable'
+
+/** Dress-up: loading the first time, then on. 'slow' and 'broken' mean we went back to the plain camera. */
+export type DressStatus = 'off' | 'loading' | 'on' | 'slow' | 'broken'
 
 export interface Camera {
   status: CameraStatus
   /** Your outgoing picture: the real camera, or a drawn stand-in when it's off. */
   stream: MediaStream | null
   hasUpload: boolean
+  look: Look
+  dressStatus: DressStatus
+  setLook: (look: Look) => void
   start: () => void
   stop: () => void
   setUpload: (file: File) => Promise<void>
@@ -26,6 +34,8 @@ export function useCamera(): Camera {
   const [status, setStatus] = useState<CameraStatus>('off')
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [hasUpload, setHasUpload] = useState(false)
+  const [look, setLookState] = useState<Look>(NO_LOOK)
+  const [dressStatus, setDressStatus] = useState<DressStatus>('off')
 
   const liveRef = useRef<MediaStream | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -34,8 +44,14 @@ export function useCamera(): Camera {
   const readyRef = useRef(deferred<MediaStream>())
   const settledRef = useRef(false)
   const startedRef = useRef(false)
+  const streamRef = useRef<MediaStream | null>(null)
+  const lookRef = useRef<Look>(NO_LOOK)
+  const dressedRef = useRef<DressedStream | null>(null)
+  const dressingRef = useRef(0) // bumped to abandon a dress-up that's still loading
+  const loadingRef = useRef(false)
 
   const settle = useCallback((s: MediaStream) => {
+    streamRef.current = s
     setStream(s)
     if (!settledRef.current) {
       settledRef.current = true
@@ -90,8 +106,50 @@ export function useCamera(): Camera {
       })
   }, [settle, fallBackToStandIn])
 
+  /** Back to the plain camera (or nothing, if it's off too). */
+  const undress = useCallback((next: DressStatus) => {
+    dressingRef.current++
+    loadingRef.current = false
+    lookRef.current = NO_LOOK
+    setLookState(NO_LOOK)
+    setDressStatus(next)
+    const dressed = dressedRef.current
+    dressedRef.current = null
+    if (dressed && liveRef.current) settle(liveRef.current)
+    dressed?.stop()
+  }, [settle])
+
+  const setLook = useCallback((next: Look) => {
+    const video = videoRef.current
+    if (!video) return
+    if (isBare(next)) return undress('off')
+    lookRef.current = next
+    setLookState(next)
+    if (dressedRef.current) return dressedRef.current.setLook(next)
+    if (loadingRef.current) return // it picks up lookRef when it's ready
+    loadingRef.current = true
+    setDressStatus('loading')
+    const turn = ++dressingRef.current
+    const current = () => turn === dressingRef.current
+    import('../booth/face/dressedStream')
+      .then((m) => m.createDressedStream(video, next, (why) => current() && undress(why)))
+      .then((dressed) => {
+        if (!current()) return dressed.stop()
+        dressed.setLook(lookRef.current)
+        loadingRef.current = false
+        dressedRef.current = dressed
+        setDressStatus('on')
+        settle(dressed.stream)
+      })
+      .catch((err) => {
+        console.error('[face]', err)
+        if (current()) undress('broken')
+      })
+  }, [settle, undress])
+
   const stop = useCallback(() => {
     startedRef.current = false
+    undress('off')
     liveRef.current?.getTracks().forEach((t) => t.stop())
     liveRef.current = null
     videoRef.current?.remove()
@@ -102,9 +160,10 @@ export function useCamera(): Camera {
     settledRef.current = false
     readyRef.current = deferred()
     setHasUpload(false)
+    streamRef.current = null
     setStream(null)
     setStatus('off')
-  }, [])
+  }, [undress])
 
   useEffect(() => stop, [stop])
 
@@ -114,6 +173,11 @@ export function useCamera(): Camera {
   }, [])
 
   const captureStill = useCallback((aspect: number, mirror: boolean) => {
+    const dressed = dressedRef.current
+    if (dressed) {
+      dressed.refresh()
+      return cropStill(dressed.canvas, dressed.canvas.width, dressed.canvas.height, aspect, mirror)
+    }
     const v = videoRef.current
     if (v && v.videoWidth) return cropStill(v, v.videoWidth, v.videoHeight, aspect, mirror)
     const img = uploadRef.current
@@ -123,7 +187,7 @@ export function useCamera(): Camera {
     throw new Error('No camera or photo to capture from')
   }, [])
 
-  const whenStream = useCallback(() => readyRef.current.promise, [])
+  const whenStream = useCallback(() => readyRef.current.promise.then((first) => streamRef.current ?? first), [])
 
-  return { status, stream, hasUpload, start, stop, setUpload, captureStill, whenStream }
+  return { status, stream, hasUpload, look, dressStatus, setLook, start, stop, setUpload, captureStill, whenStream }
 }
