@@ -6,6 +6,7 @@ import type { BoothSession } from '../hooks/useBoothSession'
 import type { Camera } from '../hooks/useCamera'
 import { BoothWindow } from './BoothWindow'
 import { ChevronButton, CodeBadge, Hint, Lever, MachineButton, type MachineState, SketchButton } from './ink/parts'
+import { DressUpRail } from './DressUpRail'
 import { StripCanvas } from './StripCanvas'
 import { TopLine } from './TopLine'
 
@@ -159,6 +160,7 @@ export function SetupPanel({ session, camera }: Props) {
             videoLabel="your camera"
             caption="you"
             overlay
+            dressTarget
           >
             {cameraOff && !camera.hasUpload ? <CameraOff camera={camera} /> : undefined}
           </BoothWindow>
@@ -184,6 +186,8 @@ export function SetupPanel({ session, camera }: Props) {
           </BoothWindow>
           )}
         </div>
+
+        <DressUpRail camera={camera} />
 
         <div className="levers" role="group" aria-label="booth settings">
           <Lever

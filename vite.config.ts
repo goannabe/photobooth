@@ -8,6 +8,8 @@ const https = process.env.HTTPS === '1'
 
 export default defineConfig({
   plugins: [react(), ...(https ? [basicSsl()] : [])],
+  // Only imported when someone dresses up; without this, dev reloads the page mid-booth.
+  optimizeDeps: { include: ['@mediapipe/tasks-vision'] },
   server: {
     host: https ? true : 'localhost',
   },
