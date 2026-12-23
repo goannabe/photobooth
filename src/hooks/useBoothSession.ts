@@ -376,6 +376,9 @@ export function useBoothSession(camera: Camera) {
     if (camera.stream) roomRef.current?.replaceOutgoingStream(camera.stream)
   }, [camera.stream])
 
+  const { setMirrored } = camera
+  useEffect(() => setMirrored(state.mirror), [setMirrored, state.mirror])
+
   // ---- host referee: start the shoot, run countdowns frame by frame ------
 
   const isReferee = state.role === 'host' || state.role === 'solo'

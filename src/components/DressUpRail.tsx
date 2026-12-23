@@ -4,10 +4,20 @@ import type { Camera } from '../hooks/useCamera'
 
 const DRAG_FROM = 8 // px before a press counts as a drag
 
+/** What each one does when you move; eyes come first, as theirs is the most fun. */
+const TRICKS: Record<LookItem, string> = {
+  big: 'raise your eyebrows · ',
+  googly: 'shake your head or wink · ',
+  glasses: 'raise your eyebrows · ',
+  hearts: 'try a smile · ',
+  crown: '',
+  cat: 'talk, wink or say meow · ',
+}
+
 /** Each item hangs from the rod by a short thread (the first path). */
 function ItemDrawing({ item }: { item: LookItem }) {
   const drawings = {
-    eyes: (
+    big: (
       <>
         <path d="M13 4 L13 17 M31 4 L31 17" />
         <circle className="dress-fill" cx="13" cy="28" r="9" />
@@ -15,17 +25,33 @@ function ItemDrawing({ item }: { item: LookItem }) {
         <path d="M14 26 L14 31 M32 26 L32 31 M5 19 L2 16 M39 19 L42 16" />
       </>
     ),
-    cat: (
+    googly: (
       <>
-        <path d="M22 4 L22 20" />
-        <path className="dress-fill" d="M6 34 L9 13 L18 22 Q22 20 26 22 L35 13 L38 34 Q22 27 6 34 Z" />
-        <path d="M12 38 L3 40 M32 38 L41 40" />
+        <path d="M13 4 L13 17 M31 4 L31 17" />
+        <circle className="dress-fill" cx="13" cy="28" r="9.5" />
+        <circle className="dress-fill" cx="31" cy="28" r="9.5" />
+        <circle className="dress-ink" cx="10.5" cy="30.5" r="4.6" />
+        <circle className="dress-ink" cx="33" cy="25.5" r="4.6" />
+      </>
+    ),
+    glasses: (
+      <>
+        <path d="M22 4 L22 23" />
+        <path className="dress-fill" d="M4 20 L19 21 L18 30 Q16 36 10 35 Q5 34 4 20 Z M40 20 L25 21 L26 30 Q28 36 34 35 Q39 34 40 20 Z" />
+        <path d="M19 24 Q22 21 25 24 M4 21 L1 18 M40 21 L43 18" />
       </>
     ),
     hearts: (
       <>
         <path d="M22 4 L22 17" />
         <path className="dress-fill" d="M22 38 C9 29 6 23 8 17 C11 10 19 11 22 18 C25 11 33 10 36 17 C38 23 35 29 22 38 Z" />
+      </>
+    ),
+    cat: (
+      <>
+        <path d="M22 4 L22 20" />
+        <path className="dress-fill" d="M7 33 Q5 22 8 13 L17 20 Q22 18.5 27 20 L36 13 Q39 22 37 33 Q22 43 7 33 Z" />
+        <path d="M16 30 Q19 34 22 30 Q25 34 28 30 M10 29 L2 27 M10 32 L3 34 M34 29 L42 27 M34 32 L41 34" />
       </>
     ),
     crown: (
@@ -68,7 +94,7 @@ export function DressUpRail({ camera }: { camera: Camera }) {
   else if (dressStatus === 'loading') note = 'fetching the dress-up box…'
   else if (dressStatus === 'slow') note = 'too much for this device — back to plain'
   else if (dressStatus === 'broken') note = 'dress-up isn’t working here — back to plain'
-  else if (dressStatus === 'on') note = look.eyes ? 'raise your eyebrows · tap again to take off' : look.accessory === 'crown' ? 'tap again to take off' : 'try a smile · tap again to take off'
+  else if (dressStatus === 'on') note = `${TRICKS[look.eyes ?? look.accessory ?? 'crown']}tap again to take off`
 
   return (
     <div className="dress" role="group" aria-label="dress up">

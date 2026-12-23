@@ -17,6 +17,7 @@ export interface Camera {
   look: Look
   dressStatus: DressStatus
   setLook: (look: Look) => void
+  setMirrored: (mirrored: boolean) => void
   start: () => void
   stop: () => void
   setUpload: (file: File) => Promise<void>
@@ -49,6 +50,7 @@ export function useCamera(): Camera {
   const dressedRef = useRef<DressedStream | null>(null)
   const dressingRef = useRef(0) // bumped to abandon a dress-up that's still loading
   const loadingRef = useRef(false)
+  const mirroredRef = useRef(false)
 
   const settle = useCallback((s: MediaStream) => {
     streamRef.current = s
@@ -136,6 +138,7 @@ export function useCamera(): Camera {
       .then((dressed) => {
         if (!current()) return dressed.stop()
         dressed.setLook(lookRef.current)
+        dressed.setMirrored(mirroredRef.current)
         loadingRef.current = false
         dressedRef.current = dressed
         setDressStatus('on')
@@ -146,6 +149,11 @@ export function useCamera(): Camera {
         if (current()) undress('broken')
       })
   }, [settle, undress])
+
+  const setMirrored = useCallback((mirrored: boolean) => {
+    mirroredRef.current = mirrored
+    dressedRef.current?.setMirrored(mirrored)
+  }, [])
 
   const stop = useCallback(() => {
     startedRef.current = false
@@ -189,5 +197,5 @@ export function useCamera(): Camera {
 
   const whenStream = useCallback(() => readyRef.current.promise.then((first) => streamRef.current ?? first), [])
 
-  return { status, stream, hasUpload, look, dressStatus, setLook, start, stop, setUpload, captureStill, whenStream }
+  return { status, stream, hasUpload, look, dressStatus, setLook, setMirrored, start, stop, setUpload, captureStill, whenStream }
 }

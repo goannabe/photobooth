@@ -60,7 +60,7 @@ export function throughLens(p: Point, lens: Lens): Point {
 
 export interface EyeWarp {
   /** Returns a canvas holding the warped picture, or null if the GPU gave up. */
-  draw: (source: HTMLVideoElement, w: number, h: number, lenses: Lens[]) => HTMLCanvasElement | null
+  draw: (source: HTMLCanvasElement, w: number, h: number, lenses: Lens[]) => HTMLCanvasElement | null
   close: () => void
 }
 

@@ -8,12 +8,15 @@ import type { Accessory } from './looks'
 import { AT, type FacePoints, type Point } from './tracker'
 
 const INK = '#161616'
-const PINK = '#f9a8c9'
 
 export interface Face {
   points: FacePoints // in canvas pixels
   smile: number
+  jaw: number
+  pucker: number
+  scrunch: number
   brows: number
+  blink: [number, number]
 }
 
 export interface FloatingHeart {
@@ -39,6 +42,8 @@ export function measure(points: FacePoints) {
   const eyeR = mid(points[AT.eyes[1].upper], points[AT.eyes[1].upper + AT.lidPoints - 1])
   const tall = dist(points[AT.brow], points[AT.chin])
   return {
+    eyeL,
+    eyeR,
     // Turning sideways narrows the face but not its height; don't shrink with it.
     unit: Math.max(dist(points[AT.sideL], points[AT.sideR]), tall * 0.75),
     tilt: Math.atan2(eyeR.y - eyeL.y, eyeR.x - eyeL.x),
@@ -59,7 +64,7 @@ function onFace(ctx: Ctx, at: Point, unit: number, tilt: number, draw: () => voi
   ctx.restore()
 }
 
-const inked = (ctx: Ctx, d: string, fill?: string) => {
+export const inked = (ctx: Ctx, d: string, fill?: string) => {
   const p = new Path2D(d)
   if (fill) {
     ctx.fillStyle = fill
@@ -81,40 +86,34 @@ function blush(ctx: Ctx, face: Face, unit: number, tilt: number) {
   }
 }
 
-function cat(ctx: Ctx, face: Face, unit: number, tilt: number, m: Moment) {
-  // a quick double flick every few seconds, one ear at a time
-  const flick = (offset: number) => {
-    const p = (m.t + offset) % 3.2
-    return m.still || p > 0.4 ? 0 : Math.sin((p / 0.4) * Math.PI * 4) * 0.13
-  }
-  onFace(ctx, face.points[AT.brow], unit, tilt, () => {
+/** Big square-ish frames, sized to go round the googly eyes too. Units here: 1 = eye to eye. */
+function glasses(ctx: Ctx, face: Face, _unit: number, tilt: number, m: Moment) {
+  const { eyeL, eyeR } = measure(face.points)
+  const apart = Math.max(1, dist(eyeL, eyeR))
+  const bridge = mid(eyeL, eyeR)
+  onFace(ctx, bridge, apart, tilt, () => {
+    // raised eyebrows lift them off the nose
+    ctx.translate(0, 0.03 - (m.still ? 0 : face.brows * 0.14))
+    ctx.lineWidth = 0.075
     for (const side of [-1, 1]) {
+      // The arm runs back to the ear, and disappears when that side turns away.
+      const ear = face.points[side < 0 ? AT.sideL : AT.sideR]
+      const reach = ((ear.x - bridge.x) * Math.cos(tilt) + (ear.y - bridge.y) * Math.sin(tilt)) / apart
+      if (reach * side > 0.98) inked(ctx, `M${side * 0.94} -0.24 L${reach} -0.17`)
       ctx.save()
       ctx.scale(side, 1)
-      ctx.translate(0.34, -0.05)
-      ctx.rotate(0.22 + flick(side === 1 ? 0 : 1.7))
-      inked(ctx, 'M-0.17 0.03 Q-0.12 -0.22 0.02 -0.38 Q0.15 -0.2 0.17 0.05 Q0 -0.03 -0.17 0.03 Z', '#3a3532')
-      ctx.lineWidth = 0.012
-      inked(ctx, 'M-0.09 -0.03 Q-0.06 -0.17 0.02 -0.27 Q0.09 -0.15 0.1 -0.01 Q0 -0.06 -0.09 -0.03 Z', PINK)
+      ctx.translate(0.5, 0)
+      inked(ctx, 'M-0.42 -0.3 Q-0.42 -0.43 -0.28 -0.43 L0.32 -0.45 Q0.47 -0.45 0.46 -0.3 L0.43 0.12 Q0.38 0.44 0.02 0.44 Q-0.36 0.44 -0.4 0.1 Z')
       ctx.restore()
-    }
-  })
-  const wiggle = m.still ? 0 : Math.sin(m.t * 22) * 0.09 * face.smile
-  onFace(ctx, face.points[AT.nose], unit, tilt, () => {
-    inked(ctx, 'M-0.06 -0.03 Q0 -0.055 0.06 -0.03 Q0.045 0.03 0 0.045 Q-0.045 0.03 -0.06 -0.03 Z', PINK)
-    for (const side of [-1, 1]) {
+      // glare: two pen strokes, slanting the same way on both lenses
       ctx.save()
-      ctx.scale(side, 1)
-      ctx.lineWidth = 0.014
-      for (const [i, angle] of [-0.2, 0.02, 0.24].entries()) {
-        ctx.save()
-        ctx.translate(0.19, 0.06 + i * 0.035)
-        ctx.rotate(angle - face.smile * 0.15 + wiggle * (i % 2 ? -1 : 1))
-        inked(ctx, 'M0 0 Q0.16 -0.025 0.33 0.015')
-        ctx.restore()
-      }
+      ctx.translate(side * 0.5, 0)
+      ctx.strokeStyle = 'rgba(255, 253, 246, 0.85)'
+      ctx.lineWidth = 0.035
+      inked(ctx, 'M0.2 -0.32 L0.08 -0.16 M0.31 -0.29 L0.24 -0.19')
       ctx.restore()
     }
+    inked(ctx, 'M-0.09 -0.16 Q0 -0.25 0.09 -0.16')
   })
 }
 
@@ -159,9 +158,12 @@ function crown(ctx: Ctx, face: Face, unit: number, tilt: number, m: Moment) {
   })
 }
 
-const ACCESSORIES: Record<Accessory, typeof cat> = { cat, hearts, crown }
+/** The cat is a whole head with moving parts: see cat.ts. */
+export type DrawnAccessory = Exclude<Accessory, 'cat'>
 
-export function drawAccessory(ctx: Ctx, accessory: Accessory, face: Face, m: Moment) {
+const ACCESSORIES: Record<DrawnAccessory, typeof glasses> = { glasses, hearts, crown }
+
+export function drawAccessory(ctx: Ctx, accessory: DrawnAccessory, face: Face, m: Moment) {
   const { unit, tilt } = measure(face.points)
   ACCESSORIES[accessory](ctx, face, unit, tilt, m)
 }

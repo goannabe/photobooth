@@ -778,7 +778,7 @@ video.bw {
 .dress-rail {
   position: relative;
   display: flex;
-  gap: clamp(4px, 2vw, 14px);
+  gap: clamp(2px, 1vw, 14px);
   padding: 0 10px;
 }
 
@@ -800,7 +800,7 @@ video.bw {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 62px;
+  min-width: clamp(44px, 13vw, 62px);
   padding: 2px 4px 0;
   border: 0;
   background: none;
@@ -844,6 +844,10 @@ video.bw {
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-thickness: 1px;
+}
+
+.dress-ink {
+  fill: var(--ink);
 }
 
 .dress-item[aria-pressed='true'] .dress-fill {

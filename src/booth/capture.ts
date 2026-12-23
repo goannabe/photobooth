@@ -7,16 +7,16 @@ export const PHOTO_ASPECT = 780 / 585
 const MAX_DIMENSION = 900
 const JPEG_QUALITY = 0.85
 
+/** The middle of the picture at the wanted shape: what `object-fit: cover` shows. */
+export function coverCrop(srcW: number, srcH: number, aspect: number) {
+  const w = Math.min(srcW, srcH * aspect)
+  const h = Math.min(srcH, srcW / aspect)
+  return { x: (srcW - w) / 2, y: (srcH - h) / 2, w, h }
+}
+
 export function captureStill(source: CanvasImageSource, srcW: number, srcH: number, aspect: number, mirror: boolean): string {
   if (!srcW || !srcH) throw new Error('Camera is not ready yet')
-  let cw = srcW
-  let ch = srcW / aspect
-  if (ch > srcH) {
-    ch = srcH
-    cw = srcH * aspect
-  }
-  const cx = (srcW - cw) / 2
-  const cy = (srcH - ch) / 2
+  const { x: cx, y: cy, w: cw, h: ch } = coverCrop(srcW, srcH, aspect)
 
   const outW = Math.round(aspect >= 1 ? Math.min(MAX_DIMENSION, cw) : Math.min(MAX_DIMENSION, ch) * aspect)
   const outH = Math.round(outW / aspect)

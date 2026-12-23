@@ -17,4 +17,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx oxlint
+      - run: npm test
       - run: npm run build

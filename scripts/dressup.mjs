@@ -116,7 +116,7 @@ async function open(browser, name, { viewport = { width: 1280, height: 800 }, qu
   return { page, requests }
 }
 const clickText = async (page, text) => (await page.waitForSelector(`::-p-text(${text})`, { timeout: 15000 })).click()
-const item = (n) => `.dress-item:nth-of-type(${n})` // 1 eyes, 2 cat, 3 hearts, 4 crown
+const item = (n) => `.dress-item:nth-of-type(${n})` // 1 big eyes, 2 googly, 3 glasses, 4 hearts, 5 crown, 6 cat
 const note = (page, text, timeout = 30000) =>
   page.waitForFunction((t) => document.querySelector('.dress-note')?.textContent.includes(t), { timeout, polling: 100 }, text).then(() => true, () => false)
 const pressed = (page) => page.$$eval('.dress-item', (els) => els.map((e) => (e.getAttribute('aria-pressed') === 'true' ? 1 : 0)).join(''))
@@ -128,9 +128,9 @@ const grab = (page, selector, file) =>
     c.getContext('2d').drawImage(v, 0, 0)
     return c.toDataURL('image/png')
   }).then((d) => fs.writeFileSync(`${OUT}/${file}.png`, Buffer.from(d.split(',')[1], 'base64')))
-/** Share of pixels close to the crown's gold. */
-const goldIn = (page, selector) =>
-  page.$eval(selector, (el) => {
+/** Share of pixels within `near` of a colour. */
+const colourIn = (page, selector, rgb, near) =>
+  page.$eval(selector, (el, rgb, near) => {
     const c = document.createElement('canvas')
     c.width = 160
     c.height = 120
@@ -138,9 +138,12 @@ const goldIn = (page, selector) =>
     x.drawImage(el, 0, 0, 160, 120)
     const d = x.getImageData(0, 0, 160, 120).data
     let n = 0
-    for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 233) < 28 && Math.abs(d[i + 1] - 185) < 28 && Math.abs(d[i + 2] - 73) < 45) n++
+    for (let i = 0; i < d.length; i += 4) if (rgb.every((v, j) => Math.abs(d[i + j] - v) < near[j])) n++
     return n / 19200
-  })
+  }, rgb, near)
+const goldIn = (page, selector) => colourIn(page, selector, [233, 185, 73], [28, 28, 45]) // the crown
+const whiteIn = (page, selector) => colourIn(page, selector, [255, 253, 246], [9, 9, 12]) // googly eyes
+const furIn = (page, selector) => colourIn(page, selector, [242, 166, 90], [20, 20, 24]) // the cat
 const MINE = 'video[aria-label="your camera"]'
 const THEIRS = 'video[aria-label="your person’s camera"]'
 /** Px by which the setup screen scrolls sideways or down, or its parts run into each other. */
@@ -161,7 +164,7 @@ async function solo(browser) {
   await page.waitForSelector(`${item(1)}:not([disabled])`)
   check(!requests.some((u) => /face_landmarker|vision_wasm/.test(u)), 'nothing extra is downloaded before dressing up')
   check((await goldIn(page, MINE)) < 0.002, 'plain camera has no crown')
-  for (const [n, name] of [[1, 'eyes'], [2, 'eyes-cat'], [3, 'eyes-hearts']]) {
+  for (const [n, name] of [[1, 'eyes'], [3, 'eyes-glasses'], [4, 'eyes-hearts']]) {
     await page.click(item(n))
     if (n === 1) check(await note(page, 'raise your eyebrows'), 'big eyes come on')
     for (let i = 0; i < 3; i++) {
@@ -169,26 +172,45 @@ async function solo(browser) {
       await grab(page, MINE, `${name}-${i}`)
     }
   }
-  check((await pressed(page)) === '1010', 'one accessory at a time, alongside big eyes')
-  await page.click(item(1))
+  check((await pressed(page)) === '100100', 'one accessory at a time, alongside big eyes')
+  await page.click(item(2))
+  check((await pressed(page)) === '010100', 'googly eyes replace big eyes')
+  await sleep(700)
+  await grab(page, MINE, 'googly-hearts')
+  check((await whiteIn(page, MINE)) > 0.006, 'googly eyes are drawn on the face')
+  await page.click(item(3))
+  await sleep(500)
+  await grab(page, MINE, 'googly-glasses')
+  await page.click(item(2))
+  await sleep(500)
+  await grab(page, MINE, 'glasses')
+  check((await pressed(page)) === '001000' && (await whiteIn(page, MINE)) < 0.004, 'googly eyes come off, glasses stay')
+  await page.click(item(6))
+  await sleep(500)
+  await grab(page, MINE, 'cat')
+  check((await pressed(page)) === '000001' && (await furIn(page, MINE)) > 0.1, 'the cat head goes on')
+  check((await colourIn(page, MINE, [219, 165, 131], [14, 14, 14])) < 0.002, 'no face shows around the cat head')
+  await page.click(item(2))
+  check((await pressed(page)) === '010000', 'the cat goes with nothing else')
+  await page.click(item(2))
   // drag the crown onto the window
-  const from = await (await page.$(item(4))).boundingBox()
+  const from = await (await page.$(item(5))).boundingBox()
   const to = await (await page.$('[data-dress-target]')).boundingBox()
   await page.mouse.move(from.x + 20, from.y + 20)
   await page.mouse.down()
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 })
   check(!!(await page.$('.dress-ghost')), 'the item follows the pointer while dragging')
   await page.mouse.up()
-  check((await pressed(page)) === '0001', 'dropping the crown on your window puts it on')
+  check((await pressed(page)) === '000010', 'dropping the crown on your window puts it on')
   await sleep(600)
   await grab(page, MINE, 'crown')
   check((await goldIn(page, MINE)) > 0.01, 'crown is drawn on the face')
   await page.screenshot({ path: `${OUT}/desktop-setup.png` })
   check((await overflow(page)) <= 2, 'desktop setup does not scroll')
   // keyboard: off, then on again
-  await page.focus(item(4))
+  await page.focus(item(5))
   await page.keyboard.press('Enter')
-  check((await pressed(page)) === '0000', 'keyboard takes it off')
+  check((await pressed(page)) === '000000', 'keyboard takes it off')
   await sleep(400)
   check((await goldIn(page, MINE)) < 0.002, 'taking it off returns to the plain camera')
   await page.keyboard.press('Enter')
@@ -206,11 +228,12 @@ async function phone(browser) {
   const viewport = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
   const { page } = await open(browser, 'phone', { viewport, reduced: true })
   await clickText(page, 'go solo')
-  await page.waitForSelector(`${item(3)}:not([disabled])`)
-  await page.tap(item(3))
+  await page.waitForSelector(`${item(4)}:not([disabled])`)
+  await page.tap(item(4))
   check(await note(page, 'try a smile'), 'phone: tap puts hearts on (reduced motion)')
-  await page.tap(item(1))
+  await page.tap(item(2))
   await sleep(1200)
+  check((await whiteIn(page, MINE)) > 0.006, 'phone: googly eyes work with reduced motion')
   await page.screenshot({ path: `${OUT}/phone-setup.png` })
   await grab(page, MINE, 'phone-reduced-motion')
   check((await overflow(page)) <= 2, 'phone setup does not scroll')
@@ -224,7 +247,7 @@ async function denied(browser) {
   })
   await clickText(page, 'go solo')
   check(await note(page, 'needs your camera'), 'camera denied: the rail says why')
-  check((await page.$$('.dress-item:disabled')).length === 4, 'camera denied: items are switched off')
+  check((await page.$$('.dress-item:disabled')).length === 6, 'camera denied: items are switched off')
 }
 
 async function broken(browser) {
@@ -235,9 +258,9 @@ async function broken(browser) {
     },
   })
   await clickText(page, 'go solo')
-  await (await page.waitForSelector(`${item(4)}:not([disabled])`)).click()
+  await (await page.waitForSelector(`${item(5)}:not([disabled])`)).click()
   check(await note(page, 'back to plain'), 'model missing: falls back to the plain camera and says so')
-  check((await pressed(page)) === '0000' && (await page.$eval(MINE, (v) => v.videoWidth > 0)), 'model missing: camera still works')
+  check((await pressed(page)) === '000000' && (await page.$eval(MINE, (v) => v.videoWidth > 0)), 'model missing: camera still works')
 }
 
 async function pair(browser) {
@@ -245,7 +268,7 @@ async function pair(browser) {
   const { page: host } = await open(browser, 'host', { viewport })
   await clickText(host, 'create a room')
   const code = (await (await host.waitForSelector('.badge-code', { timeout: 20000 })).evaluate((e) => e.textContent)).replace('-', '')
-  await (await host.waitForSelector(`${item(4)}:not([disabled])`)).click()
+  await (await host.waitForSelector(`${item(5)}:not([disabled])`)).click()
   check(await note(host, 'tap again to take off'), 'host dresses up while waiting')
   const { page: guest } = await open(browser, 'guest', { query: `?room=${code}` })
   await clickText(guest, 'join')
@@ -271,19 +294,52 @@ async function pair(browser) {
   await guest.screenshot({ path: `${OUT}/desktop-pair.png` })
   check((await overflow(host)) <= 2, 'phone two-person setup does not scroll')
   check((await overflow(guest)) <= 2, 'desktop two-person setup does not scroll')
-  await host.click(item(4))
+  await host.click(item(5))
   if (!(await seesGold(false))) {
     check(false, `taking it off mid-call reaches the guest (gold ${await guest.evaluate(() => window.goldSeen)}, rail ${await pressed(host)})`)
     await grab(guest, THEIRS, 'guest-after-off')
     await grab(host, MINE, 'host-after-off')
   } else check(true, 'taking it off mid-call reaches the guest')
-  await host.click(item(4))
+  await host.click(item(5))
   check(await seesGold(true), 'putting it on mid-call reaches the guest')
+}
+
+/** Googly eyes on one person and the cat on the other for a whole shoot; saves the strip as downloaded. */
+async function strip(browser) {
+  const { page: host } = await open(browser, 'strip-host')
+  await clickText(host, 'create a room')
+  const code = (await (await host.waitForSelector('.badge-code', { timeout: 20000 })).evaluate((e) => e.textContent)).replace('-', '')
+  const { page: guest } = await open(browser, 'strip-guest', { query: `?room=${code}` })
+  await clickText(guest, 'join')
+  for (const [page, n, says] of [[host, 2, 'shake your head'], [guest, 6, 'say meow']]) {
+    await (await page.waitForSelector(`${item(n)}:not([disabled])`)).click()
+    check(await note(page, says), `strip: ${says}`)
+  }
+  for (const page of [host, guest]) await page.waitForFunction((sel) => document.querySelector(sel)?.videoWidth > 0, { timeout: 30000, polling: 200 }, THEIRS)
+  await sleep(1500) // the newly dressed picture replaces the plain one
+  check((await whiteIn(guest, THEIRS)) > 0.006 && (await furIn(host, THEIRS)) > 0.1, 'each person sees what the other is wearing')
+  await host.click('.machine-btn')
+  await guest.click('.machine-btn')
+  const read = async (page) => {
+    await page.waitForFunction(() => document.body.innerText.includes('your strip!'), { timeout: 70000, polling: 250 })
+    await sleep(3500) // printing
+    return page.$eval('canvas[aria-label="Your finished photo strip"]', (c) => c.toDataURL('image/png'))
+  }
+  const [a, b] = await Promise.all([read(host), read(guest)])
+  check(a === b, 'both download the same strip')
+  const fur = await host.$eval('canvas[aria-label="Your finished photo strip"]', (c) => {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+    let n = 0
+    for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 242) < 20 && Math.abs(d[i + 1] - 166) < 20 && Math.abs(d[i + 2] - 90) < 24) n++
+    return (n * 4) / d.length
+  })
+  check(fur > 0.03, 'the cat is on the strip')
+  fs.writeFileSync(`${OUT}/strip.png`, Buffer.from(a.split(',')[1], 'base64'))
 }
 
 try {
   const face = await makeFaceVideo()
-  const parts = { solo, phone, denied, broken, pair }
+  const parts = { solo, phone, denied, broken, pair, strip }
   await Promise.all(
     Object.entries(parts).map(async ([name, part]) => {
       const browser = await launch(face)
