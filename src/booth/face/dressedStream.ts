@@ -1,15 +1,19 @@
 // Camera in, dressed-up MediaStream out. The same canvas feeds your window,
 // your partner's window and the printed photo, so all three always match.
 
+import { createCat } from './cat'
 import { drawAccessory, drawLashes, eyeLenses, type Face, type FloatingHeart, HEART_LIFE } from './draw'
 import { createEyeWarp, type EyeWarp } from './eyeWarp'
-import type { Look } from './looks'
+import { createGooglyEyes } from './googly'
+import type { Eyes, Look } from './looks'
 import { createFaceTracker, type FaceReading } from './tracker'
 
 export interface DressedStream {
   stream: MediaStream
   canvas: HTMLCanvasElement
   setLook: (look: Look) => void
+  /** Whether the windows and photos flip this picture, so writing can be flipped to match. */
+  setMirrored: (mirrored: boolean) => void
   /** Redraw from the camera right now, so a photo isn't a frame behind. */
   refresh: () => void
   stop: () => void
@@ -17,8 +21,10 @@ export interface DressedStream {
 
 const FPS = 30
 const MAX_WIDTH = 960 // photos are saved at most 900 wide
-const LOST_AFTER = 400 // ms without a face before the outfit fades
+const LOST_AFTER = 400 // ms of looking and finding no face before the outfit fades...
+const LOST_READS = 3 // ...or this many looks in a row, so it doesn't hang in mid-air
 const TOO_SLOW = 180 // average ms of work per tracked frame
+const QUICK = 22 // ms of work that still fits in every frame
 const WARM_UP = 8 // the first reads compile shaders and say nothing about speed
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -31,12 +37,21 @@ export async function createDressedStream(
   const tracker = await createFaceTracker()
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')!
+  // The camera frame being worked on. The video moves on while we look for the
+  // face, so tracking and drawing share this copy or the outfit slides about.
+  const picture = document.createElement('canvas')
+  const pictureCtx = picture.getContext('2d')!
 
   let look = firstLook
+  let mirrored = false
   let warp: EyeWarp | null = null
+  let eyes: Eyes = 'big' // the last kind worn, so they can shrink away after being taken off
+  const googly = createGooglyEyes()
+  const cat = createCat()
   let target: FaceReading | null = null
   let shown: FaceReading | null = null
   let seenAt = 0
+  let misses = 0
   let fade = 0
   let pop = 0
   let popSpeed = 0
@@ -48,11 +63,34 @@ export async function createDressedStream(
   let cost = 0
   let stopped = false
 
+  const grab = () => {
+    if (!video.videoWidth) return false
+    const scale = Math.min(1, MAX_WIDTH / video.videoWidth)
+    const w = Math.round(video.videoWidth * scale)
+    const h = Math.round(video.videoHeight * scale)
+    for (const c of [picture, canvas]) {
+      if (c.width !== w || c.height !== h) {
+        c.width = w
+        c.height = h
+      }
+    }
+    pictureCtx.drawImage(video, 0, 0, w, h)
+    return true
+  }
+
   const track = (now: number) => {
-    const reading = tracker.read(video, now)
-    if (!reading) return
+    const reading = tracker.read(picture, now)
+    if (!reading) {
+      misses++
+      return
+    }
     // Coming back after a gap: jump to the face rather than sliding across.
-    if (now - seenAt > LOST_AFTER) shown = null
+    if (misses && now - seenAt > LOST_AFTER) {
+      shown = null
+      googly.jumped()
+      cat.jumped()
+    }
+    misses = 0
     target = reading
     seenAt = now
   }
@@ -74,30 +112,31 @@ export async function createDressedStream(
     })
     shown.smile += (target.smile - shown.smile) * k
     shown.brows += (target.brows - shown.brows) * k
+    shown.jaw += (target.jaw - shown.jaw) * k
+    shown.pucker += (target.pucker - shown.pucker) * k
+    shown.scrunch += (target.scrunch - shown.scrunch) * k
+    shown.blink = target.blink // has its own thresholds and easing
   }
 
   const render = (now: number) => {
-    if (!video.videoWidth) return
-    const scale = Math.min(1, MAX_WIDTH / video.videoWidth)
-    const w = Math.round(video.videoWidth * scale)
-    const h = Math.round(video.videoHeight * scale)
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w
-      canvas.height = h
-    }
+    const { width: w, height: h } = canvas
     const dt = Math.min(0.1, (now - last) / 1000)
     last = now
     const t = now / 1000
     const still = reducedMotion.matches
 
     follow(dt)
-    fade = Math.max(0, Math.min(1, fade + (now - seenAt < LOST_AFTER ? dt : -dt) * 5))
+    // Only looking and finding nobody counts: a slow device looks less often.
+    const here = !!target && (!misses || (misses < LOST_READS && now - seenAt < LOST_AFTER))
+    fade = Math.max(0, Math.min(1, fade + (here ? dt : -dt) * 5))
 
     const face: Face | null =
       shown && fade > 0 ? { ...shown, points: shown.points.map((p) => ({ x: p.x * w, y: p.y * h })) } : null
 
-    // The eyes sit on a spring, so they bounce on and pop when the brows go up.
-    const wanted = look.eyes && face && fade > 0.5 ? 1 + Math.min(0.25, face.brows * 0.35) : 0
+    // The eyes sit on a spring, so they bounce on, and big ones pop when the brows go up.
+    if (look.eyes) eyes = look.eyes
+    const lift = face && eyes === 'big' ? Math.min(0.25, face.brows * 0.35) : 0
+    const wanted = look.eyes && face && fade > 0.5 ? 1 + lift : 0
     if (still) pop = wanted
     else {
       for (let i = 0; i < 4; i++) {
@@ -106,12 +145,16 @@ export async function createDressedStream(
       }
     }
 
-    const lenses = face && pop > 0.02 ? eyeLenses(face, pop) : []
+    googly.update(here ? face : null, dt, still)
+    if (here && face && look.accessory === 'cat') cat.update(face, dt, still)
+    else cat.jumped()
+
+    const lenses = face && eyes === 'big' && pop > 0.02 ? eyeLenses(face, pop) : []
     if (lenses.length) warp ??= createEyeWarp()
-    const warped = lenses.length ? warp!.draw(video, w, h, lenses) : null
+    const warped = lenses.length ? warp!.draw(picture, w, h, lenses) : null
     if (lenses.length && !warped) throw new Error('The graphics chip stopped responding')
     ctx.globalAlpha = 1
-    ctx.drawImage(warped ?? video, 0, 0, w, h)
+    ctx.drawImage(warped ?? picture, 0, 0, w, h)
     if (!face) return
 
     ctx.save()
@@ -120,12 +163,14 @@ export async function createDressedStream(
       drawLashes(ctx, face, lenses)
     }
     ctx.globalAlpha = fade
+    if (eyes === 'googly' && pop > 0.02) googly.draw(ctx, face, pop) // under the glasses
     if (look.accessory === 'hearts' && face.smile > 0.35 && t >= nextHeart) {
       floating = floating.filter((f) => t - f.born < HEART_LIFE)
       floating.push({ born: t, side: Math.random() < 0.5 ? -1 : 1, drift: Math.random() * 2 - 1 })
       nextHeart = t + 0.28
     }
-    if (look.accessory) drawAccessory(ctx, look.accessory, face, { t, still, hearts: floating })
+    if (look.accessory === 'cat') cat.draw(ctx, face, mirrored)
+    else if (look.accessory) drawAccessory(ctx, look.accessory, face, { t, still, hearts: floating })
     ctx.restore()
   }
 
@@ -134,6 +179,9 @@ export async function createDressedStream(
     try {
       const started = performance.now()
       const reading = started >= nextRead
+      // The cat has to hide the face in the picture, so on a slow device it waits
+      // with the last picture that was looked at instead of trailing a newer one.
+      if ((reading || look.accessory !== 'cat') && !grab()) return
       if (reading) track(started)
       render(performance.now())
       if (!reading) return
@@ -143,7 +191,8 @@ export async function createDressedStream(
         if (reads > WARM_UP * 3 && cost > TOO_SLOW) return onGiveUp('slow')
       }
       // Track less often on slower devices; the drawing glides in between.
-      nextRead = performance.now() + Math.min(250, Math.max(25, spent * 1.5))
+      // Fast ones read every frame, or the outfit trails behind a quick head shake.
+      nextRead = spent < QUICK ? 0 : performance.now() + Math.min(250, spent * 1.5)
     } catch (err) {
       console.error('[face]', err)
       onGiveUp('broken')
@@ -151,8 +200,10 @@ export async function createDressedStream(
   }
 
   try {
-    track(performance.now())
-    render(performance.now())
+    if (grab()) {
+      track(performance.now())
+      render(performance.now())
+    }
   } catch (err) {
     tracker.close()
     throw err
@@ -165,8 +216,11 @@ export async function createDressedStream(
     stream,
     canvas,
     setLook: (next) => (look = next),
+    setMirrored: (next) => (mirrored = next),
     refresh: () => {
       try {
+        if (!grab()) return
+        track(performance.now())
         render(performance.now())
       } catch (err) {
         console.error('[face]', err) // keep the last good picture

@@ -17,8 +17,9 @@ never uploaded or stored anywhere.
 3. Choose your settings: 4 or 6 photos, taking turns or posing together,
    colour or black and white, a frame, and whether to print text.
 4. Dress up if you like: tap an item on the rail, or drag it onto your window.
-   Big cartoon eyes go with a cat, hearts or a crown. Try raising your
-   eyebrows or smiling. Your partner sees it live and it's in the photos.
+   Pick big or googly eyes, and add glasses, hearts or a crown. Or become the
+   cat: it replaces your whole head, and talks, winks and grins when you do.
+   Your partner sees it live and it's in the photos.
 5. Press the green button. A countdown runs before each photo.
 6. When the strip prints, both of you can download it as a PNG.
 
@@ -60,6 +61,7 @@ upgrading.
 | --- | --- |
 | `npm run build` | Type-checks and builds the static site into `dist/` |
 | `npm run lint` | Runs oxlint |
+| `npm test` | Unit tests for the googly-eye pupils, the cat's head and mouth, and the photo crop |
 | `npm run e2e` | Runs the whole flow with two headless Chrome peers (needs `npm run dev` running and an internet connection) |
 | `npm run e2e:dressup` | Tests dress-up with a drawn, moving face as the camera (same needs as above) |
 

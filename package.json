@@ -11,6 +11,7 @@
     "dev:https": "HTTPS=1 vite",
     "serve": "vite build && HTTPS=1 vite preview",
     "typecheck": "tsc -b",
+    "test": "node --test scripts/*.test.mjs",
     "e2e": "node scripts/e2e.mjs",
     "e2e:dressup": "node scripts/dressup.mjs"
   },
